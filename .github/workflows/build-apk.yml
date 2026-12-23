@@ -1,10 +1,8 @@
 name: Build WebView APK
-
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,13 +13,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: android-actions/setup-android@v3
-      - name: Create minimal Android WebView project
+      - name: Build APK
         run: |
           set -e
-          mkdir -p app/src/main/java/com/burakucar/sonictvradio app/src/main/res/values
-          cat << 'EOF' > settings.gradle
-          include ':app'
-          EOF
+          mkdir -p app/src/main/java/com/burakucar/sonictvradio
+          printf "org.gradle.jvmargs=-Xmx2048m\nandroid.useAndroidX=true\n" > gradle.properties
+          printf "include ':app'\n" > settings.gradle
           cat << 'EOF' > build.gradle
           buildscript {
             repositories { google(); mavenCentral() }
@@ -41,22 +38,15 @@ jobs:
               versionCode 1
               versionName '1.0'
             }
-            buildTypes {
-              release { minifyEnabled false }
-              debug { minifyEnabled false }
-            }
+            buildTypes { debug { minifyEnabled false } }
           }
           dependencies { implementation 'androidx.appcompat:appcompat:1.7.0' }
           EOF
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET" />
-            <application
-              android:label="Sonic TV Radio"
-              android:usesCleartextTraffic="true"
-              android:theme="@style/Theme.AppCompat.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true"
-                android:configChanges="orientation|screenSize|keyboardHidden">
+            <application android:label="Sonic TV Radio" android:usesCleartextTraffic="true" android:theme="@style/Theme.AppCompat.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN" />
                   <category android:name="android.intent.category.LAUNCHER" />
@@ -70,37 +60,28 @@ jobs:
           import android.os.Bundle;
           import android.view.View;
           import android.webkit.WebChromeClient;
-          import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           import androidx.appcompat.app.AppCompatActivity;
           public class MainActivity extends AppCompatActivity {
-            private WebView webView;
             @Override
             protected void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
               getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
               );
-              webView = new WebView(this);
-              WebSettings s = webView.getSettings();
-              s.setJavaScriptEnabled(true);
-              s.setDomStorageEnabled(true);
-              s.setMediaPlaybackRequiresUserGesture(false);
-              webView.setWebViewClient(new WebViewClient());
-              webView.setWebChromeClient(new WebChromeClient());
-              setContentView(webView);
-              webView.loadUrl("https://sonictvradio.ai.studio/");
-            }
-            @Override
-            public void onBackPressed() {
-              if (webView != null && webView.canGoBack()) webView.goBack();
-              else super.onBackPressed();
+              WebView wv = new WebView(this);
+              wv.getSettings().setJavaScriptEnabled(true);
+              wv.getSettings().setDomStorageEnabled(true);
+              wv.setWebViewClient(new WebViewClient());
+              wv.setWebChromeClient(new WebChromeClient());
+              setContentView(wv);
+              wv.loadUrl("https://sonictvradio.ai.studio/");
             }
           }
           EOF
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+          gradle wrapper --gradle-version 8.7 --distribution-type bin || true
+          if [ -f ./gradlew ]; then chmod +x ./gradlew && ./gradlew assembleDebug --no-daemon; else gradle assembleDebug --no-daemon; fi
       - uses: actions/upload-artifact@v4
         with:
           name: sonictvradio-apk
