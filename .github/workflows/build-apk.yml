@@ -1,52 +1,57 @@
-name: Build WebView APK
+name: Build SonicTVRadio APK
+
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '17'
       - uses: android-actions/setup-android@v3
-      - name: Build APK
+      - name: Create WebView Android Project
         run: |
-          set -e
-          mkdir -p app/src/main/java/com/burakucar/sonictvradio
-          printf "org.gradle.jvmargs=-Xmx2048m\nandroid.useAndroidX=true\n" > gradle.properties
-          printf "include ':app'\n" > settings.gradle
+          mkdir -p app/src/main/java/com/burakucar/sonictvradio app/src/main/res/values
+          cat << 'EOF' > settings.gradle
+          rootProject.name = "SonicTVRadio"
+          include ':app'
+          EOF
           cat << 'EOF' > build.gradle
           buildscript {
             repositories { google(); mavenCentral() }
-            dependencies { classpath 'com.android.tools.build:gradle:8.5.2' }
+            dependencies { classpath 'com.android.tools.build:gradle:8.2.2' }
           }
           allprojects { repositories { google(); mavenCentral() } }
           EOF
           cat << 'EOF' > app/build.gradle
           plugins { id 'com.android.application' }
           android {
-            namespace 'com.burakucar.sonictvradio'
+            namespace "com.burakucar.sonictvradio"
             compileSdk 34
             defaultConfig {
-              applicationId 'com.burakucar.sonictvradio'
-              minSdk 24
+              applicationId "com.burakucar.sonictvradio"
+              minSdk 23
               targetSdk 34
               versionCode 1
-              versionName '1.0'
+              versionName "1.0"
             }
-            buildTypes { debug { minifyEnabled false } }
+            buildTypes { release { minifyEnabled false } }
           }
-          dependencies { implementation 'androidx.appcompat:appcompat:1.7.0' }
+          dependencies { implementation 'androidx.appcompat:appcompat:1.6.1' }
           EOF
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET" />
-            <application android:label="Sonic TV Radio" android:usesCleartextTraffic="true" android:theme="@style/Theme.AppCompat.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true">
+            <application
+              android:label="Sonic TV Radio"
+              android:usesCleartextTraffic="true"
+              android:theme="@style/Theme.AppCompat.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN" />
                   <category android:name="android.intent.category.LAUNCHER" />
@@ -57,31 +62,43 @@ jobs:
           EOF
           cat << 'EOF' > app/src/main/java/com/burakucar/sonictvradio/MainActivity.java
           package com.burakucar.sonictvradio;
+
           import android.os.Bundle;
-          import android.view.View;
-          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           import androidx.appcompat.app.AppCompatActivity;
+
           public class MainActivity extends AppCompatActivity {
+            private WebView webView;
+
             @Override
             protected void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
-              getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-              );
-              WebView wv = new WebView(this);
-              wv.getSettings().setJavaScriptEnabled(true);
-              wv.getSettings().setDomStorageEnabled(true);
-              wv.setWebViewClient(new WebViewClient());
-              wv.setWebChromeClient(new WebChromeClient());
-              setContentView(wv);
-              wv.loadUrl("https://sonictvradio.ai.studio/");
+              webView = new WebView(this);
+              setContentView(webView);
+
+              WebSettings settings = webView.getSettings();
+              settings.setJavaScriptEnabled(true);
+              settings.setDomStorageEnabled(true);
+              settings.setMediaPlaybackRequiresUserGesture(false);
+
+              webView.setWebViewClient(new WebViewClient());
+              webView.loadUrl("https://sonictvradio.ai.studio/");
+            }
+
+            @Override
+            public void onBackPressed() {
+              if (webView != null && webView.canGoBack()) {
+                webView.goBack();
+              } else {
+                super.onBackPressed();
+              }
             }
           }
           EOF
-          gradle wrapper --gradle-version 8.7 --distribution-type bin || true
-          if [ -f ./gradlew ]; then chmod +x ./gradlew && ./gradlew assembleDebug --no-daemon; else gradle assembleDebug --no-daemon; fi
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: sonictvradio-apk
