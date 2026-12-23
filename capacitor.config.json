@@ -1,0 +1,9 @@
+{
+  "appId": "com.burakucar.sonictvradio",
+  "appName": "Sonic TV Radio",
+  "webDir": "www",
+  "server": {
+    "url": "https://sonictvradio.ai.studio/",
+    "cleartext": false
+  }
+}
